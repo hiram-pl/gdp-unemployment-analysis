@@ -1,0 +1,255 @@
+---
+title: "Final Project R"
+output:
+  html_document: default
+  pdf_document: default
+date: "2025-11-30"
+---
+This is my final project for introduction to R.
+
+First, we will set the working directory to my folder that contains all of my work in R.
+```{r, message=FALSE, warning=FALSE}
+#message=FALSE and warning=FALSE hide package messages and warnings which I dont want to see
+#I just want to see the code and the results
+setwd("~/Desktop/rstudio_work/Intro to R")
+```
+### Research Question
+In our economics classes and international trade and finance classes, we learn about the relationships between macroeconomics indicators. For example, we learn that a decrease in unemployment leads to an increase in inflation, or that an increase in domestic income leads to a decrease in net exports. But these relationships aren't always true, or they're not fully explained by one variable, so I thought it would be interesting to take one of these relationships and put it to the test using a regression. So my research question is:
+
+##### Do richer countries tend to have lower unemployment rates?
+This is a causal research question. Our predictor X is country wealth, and our outcome Y is unemployment rates. We seek to answer whether the a country's wealth has an effect on its unemployment rate, and if it does, how significant it is, in what direction, and by how much.
+
+**Hypothesis**:
+Richer countries will tend to have lower unemployment rates.
+
+**Data and methods**:
+To collect my data, I went on World Bank Open Data and found a CSV file with GDP per capita (in USD) and unemployment rate (as a % of labor force) for 215 countries in 2019. This file also has other variables that I don't need for this project (such as population, inflation, and life expectancy), so I'll focus on 5 columns: country, region, year, gdp_per_capita, unemployment, and income. Country, GDP per capita, and unemployment are essential for my project. I will use keep region and income so I can use them later in my summaries and plots.
+To observe whether or not richer countries tend to have lower unemployment rates, we'll do a regression plot and table using GDP per capita as our predictor X and unemployment as our outcome Y.
+
+We'll define rich countries as the countries with the highest GDP per capita.
+
+Before we start, we'll install all the necessary packages and load the libraries.
+```{r, message=FALSE, warning=FALSE}
+#Loading necessary packages. These were already installed.
+library(readr) #this is to read the csv file
+library(tidyverse)
+library(ggplot2) #this allows me to visualize data
+library(stargazer) #this is for regression tables
+library(broom) #this allows me to tidy the data
+library(dplyr) #this allows me to clean and transorm data
+```
+
+Now that we've installed the necessary packages, we'll load and inspect the data.
+
+### 1. Load & describe the data
+```{r, message=FALSE, warning=FALSE}
+wdi <- read_csv("~/Desktop/rstudio_work/Intro to R/wdi.csv")
+wdi
+head(wdi)
+glimpse(wdi)
+
+#We'll do a summary of the variables we care about
+summary(select(wdi, gdp_per_capita, unemployment, income, region))
+summary(wdi$gdp_per_capita)
+summary(wdi$unemployment)
+```
+
+After inspecting the data, we can see that there are missing values. We'll remove these missing values so they don't interfere with out summaries, regressions, plots, and analysis. We'll also keep only the columns we need, and we'll rename GDP per capita to make it easier to use.
+
+### 2. Clean 1–2 variables
+```{r, message=FALSE, warning=FALSE}
+#After inspecting the data, we can see there are missing values (NA).
+#We can see the exact number of missing values for GDP Per Capita and Unemployment.
+table(is.na(wdi$unemployment)) #This tells us how many missing values there are for unemployment
+table(is.na(wdi$gdp_per_capita)) #This tells us how many missing values there are for gdp per cap
+#There is 5 missing values for GDP per capita and 30 missing values for unemployment
+
+#There are also columns that we don't need.
+#We'll clean the data to remove these missing and extreme values and any unwanted columns.
+
+wdi_clean <- wdi %>%
+  rename(gdp_per_cap = gdp_per_capita) %>% #giving GDP per capita a shorter name
+  select(country, region, year, gdp_per_cap, unemployment, income) %>% #keeps only wanted columns
+  filter(!is.na(unemployment) & unemployment >= 0) %>% #removes missing/negative values
+  filter(!is.na(gdp_per_cap) & gdp_per_cap > 0) #removes missing/non-positive values
+
+wdi_clean <- na.omit(wdi_clean) #removes any remaining missing values for other columns
+
+#Let's check if all missing values have been removed
+table(is.na(wdi_clean))
+#There are no more missing values
+
+#Let's inspect the new data
+summary(wdi_clean)
+summary(wdi_clean$gdp_per_cap)
+summary(wdi_clean$unemployment)
+head(wdi_clean)
+glimpse(wdi_clean)
+```
+
+Now that we have removed missing values, kept only the columns we need, and renamed GDP per capita to make it easier to use, we can summarize the data by group. We'll summarize by income and region. We'll also make a bar graph and a scatter plot to visualize our data in terms of income and region.
+
+### 3. Summarize or analyse
+First, let's summarize by income
+```{r, message=FALSE, warning=FALSE}
+#Summarize by income
+wdi_summary_income <- wdi_clean %>%
+  group_by(income) %>% #grouping the data by income
+  summarise(
+    mean_gdp_per_capita = mean(gdp_per_cap, na.rm = TRUE), #mean GDP per cap for each income
+    mean_unemployment_rate = mean(unemployment, na.rm = TRUE) #mean unemployment for each income
+  )
+
+wdi_summary_income
+
+#Bar graph
+wdi_plot_income <- ggplot(wdi_summary_income,
+       aes(x = income, 
+           y = mean_unemployment_rate,
+           fill = mean_gdp_per_capita)) +
+  geom_col() +
+  labs(x = "Income group",
+       y = "Mean unemployment rate (%)")
+
+wdi_plot_income
+
+#Let's save out plot
+ggsave("unemployment_gdp_income.png",
+       width = 7, height = 5, dpi = 300)
+```
+
+Countries in the high income group have the highest average GDP per capita and the lowest average unemployment rate. However, while countries in the upper-middle income have the second highest average GDP, they also have the highest average unemployment rate. So richer countries (by GDP per capita) are not necessarily those with the highest unemployment. In this example, unemployment is highest in upper-middle-income countries. However, this is just a summary. Further conclusions about causality would need additional analysis, such as a regression.
+
+Now, let's summarize by region.
+```{r}
+#Summarize by region
+wdi_summary_region <- wdi_clean %>%
+  group_by(region) %>%
+  summarise(
+    mean_gdp_per_capita = mean(gdp_per_cap, na.rm = TRUE), #mean gdp per cap for each region
+    mean_unemployment_rate = mean(unemployment, na.rm = TRUE) #mean unemployment for each region
+  ) %>%
+  arrange(desc(mean_gdp_per_capita)) #data goes from highest mean gdp per capita to lowest
+
+wdi_summary_region
+
+#scatterplot
+wdi_plot_income_region <- ggplot(wdi_clean, 
+                                 aes(x = gdp_per_cap, y = unemployment)) +
+  geom_point(alpha = 0.7) +
+  facet_wrap(~ region, scales = "free_x") + #each facet gets its own x-axis range (Googled this)
+  scale_x_log10() + #GDP on a log scale
+  labs(
+    title = "GDP Per Capita and Unemployment Rate",
+    x = "GDP Per Capita in $USD (log scale)",
+    y = "Unemployment Rate (%)"
+  ) +
+  theme_minimal()
+wdi_plot_income_region
+
+#Let's save out plot
+ggsave("unemployment_gdp_income_region.png",
+       width = 7, height = 5, dpi = 300)
+```
+The regions with the highest average GDP per capita are not necessarily the regions with the lowest unemployment. Europe has the fourth highest mean unemployment rate but the second highest mean GDP per capita. The midldle east and North Africa have the fourth highest mean GDP per capita but the highest mean unemployment rate. Thus, there is no clean pattern. Indeed, the scatter plot reflects this.
+
+We have now cleaned, summarized, and visualized our data. ur next step is to do a regression to actually test causality in between GDP per capita (predictor X) and unemployment rate (outcome Y).
+
+### 4. Visualize and 5. Save or export something
+```{r, message=FALSE, warning=FALSE}
+#We'll do a regression where the outcome Y is unemployment and the predictor X is gdp per capita
+fit_wdi <- lm(unemployment ~ gdp_per_cap, data = wdi_clean)
+# Print a detailed regression output
+summary(fit_wdi)
+
+wdi_plot <- ggplot(wdi_clean, aes(x = gdp_per_cap, y = unemployment)) +
+  geom_point(alpha = 0.7) +
+  geom_smooth(method = "lm", se = TRUE, color = "darkred") +
+  scale_x_log10() + #GDP is now on a log10 scale
+  labs(
+    title = "GDP Per Capita and Unemployment Rate",
+    x = "GDP Per Capita in $USD (log scale)",
+    y = "Unemployment Rate (%)"
+  ) +
+  theme_minimal()
+wdi_plot
+
+#Let's save out plot
+ggsave("unemployment_gdp.png",
+       width = 7, height = 5, dpi = 300)
+
+#now we can tidy and inspect the results, and save those results into a csv file
+tidy_fit_wdi <- tidy(fit_wdi)
+tidy_fit_wdi
+write_csv(tidy_fit_wdi, "unemployment_regression_coefficients.csv")
+
+# glance at model-level statistics
+glance_fit_wdi <- glance(fit_wdi)
+glance_fit_wdi
+```
+
+```{r, message=FALSE, warning=FALSE, echo=FALSE, results="asis"}
+#regression table
+stargazer(
+  fit_wdi,
+  type = "html",
+  out = "Unemployment ~ GDP Per Capita Results.html",
+  title = "Unemployment ~ GDP Per Capita"
+)
+```
+Based on the first regression, richer countries tend to have lower unemployment. When GDP per capita increases by a dollar, unemployment decreases by 0.0001 percentage points. This is the same as saying that an increase of $10,000 in GDP per capita is associated with about a 1 percentage point decrease in unemployment. This relationship is statistically significant. However, it is quite weak in terms of explanatory power. It only accounts for 3.9% of the variation in unemployment. So while GDP per capita effects unemployment, there are also many other factors affecting unemployment.
+
+Let's do a multiple regression to see if we can get a better idea of other factors that affect unemployment. This time, we'll include income as another predictor.
+```{r, message=FALSE, warning=FALSE}
+#let's do a  multiple regression with more than one predictor by including income
+fit_wdi_income <- lm(unemployment ~ gdp_per_cap + income, data = wdi_clean)
+# Print a detailed regression output
+summary(fit_wdi_income)
+
+#now we can tidy and inspect the results, and save those results into a csv file
+tidy_fit_wdi_income <- tidy(fit_wdi_income)
+tidy_fit_wdi_income
+write_csv(tidy_fit_wdi_income, "unemployment_gdp_income_coefficients.csv")
+
+#now let's save the previous tidy coefficient and this tidy coefficient intro one file
+tidy_unemployment_gdp_income <- 
+  bind_rows(
+    tidy(fit_wdi) %>% mutate(model = "Model 1: Unemployment ~ GDP Per Capita"),
+    tidy(fit_wdi_income) %>% 
+      mutate(model = "Model 2: Unemployment ~ GDP Per Capita + Income")
+  )
+
+tidy_unemployment_gdp_income
+
+write_csv(tidy_unemployment_gdp_income, "income_regression_coefficients.csv")
+```
+
+```{r, message=FALSE, warning=FALSE, echo=FALSE, results="asis"}
+#regression table with the two predictors (GDP per cap and income)
+stargazer(
+  fit_wdi, fit_wdi_income,
+  type = "html",
+  out = "Unemployment ~ GDP Per Capita + Income Results.html",
+  title = "Unemployment ~ GDP Per Capita + Income"
+)
+
+```
+I added a dummy variables for income groups to the regression. Once income is controlled for, the coefficient on GDP per capita becomes smaller and is no longer statistically significant, meaning that differences in GDP per capita within income groups are not strongly related to unemployment. Instead, the income dummies matter more: upper-middle-income countries have about 3.8 percentage points higher unemployment than low-income countries, holding GDP per capita constant, and this effect is statistically significant. This new model explains about 8.5% of variation in unemployment. So adding income helps improve the model, but it is still far away from explaining all variations in unemployment.
+
+##### Do richer countries tend to have lower unemployment rates?
+Overall, I found only a weak negative relationship between GDP per capita and unemployment. In the first regression, richer countries tend to have slightly lower unemployment, but GDP per capita alone explains only about 3.9% of the variation in unemployment. When I add income-group dummy variables, the coefficient on GDP per capita becomes small and statistically insignificant, while the income dummies (especially the upper-middle-income group) become important. This suggests that broad income categories capture more of the cross-country differences in unemployment than GDP per capita does. Taken together with the bar chart by income group and the scatterplot by region, the results indicate that GDP per capita is not the main driver of unemployment. It maybe be that institutional, regional, or other country-specific factors likely play a larger role.
+
+
+### 6. Short reflection (2–3 sentences on what you found and what was easy/hard)
+
+Initially, I made three regressions, which was very confusing. I made one with unemployment and GDP per capita, another including income, and a third including income and region. I also made regression plots with income and region. However, the regression with region was too confusing, so I removed it entirely and just made a scatterplot in the summary section. I also removed the regression plot for income, but I kept the regression table because I felt that it was valuable.
+
+Also, when I was working in the Rmd file, running individual chunks of code sometimes wouldn't work, or it would look weird, or it would tell me something didn't exist. So I wrote my code in a separate script, and when I was done with the script, I copy and pasted it into the Rmd file. That made it a lot easier to work in the Rmd file. But after a while, I just ran the entire Rmd file with "knit" every time I wanted to see the new output of my code.
+
+I also couldn't find out how to remove the html script that appears after I save the regressions to html, which makes the Rmd file not look as pretty when I knit it. So I googled it and it told me to put results="asis" in the {r} section.
+
+I thought cleaning and modifying the data would be harder since that was the most challenging when we were in class, but with the help of the lessons in the intro to R folder that I downloaded, it was actually not too big of a challenge.
+
+Finally, I thought the easiest part was plotting and making the regressions (even if I couldn't initially understand the first ones I made, actually making them was easy). Overall, it was fun and interesting to make this final project, and I enjoyed making it.
+
+
